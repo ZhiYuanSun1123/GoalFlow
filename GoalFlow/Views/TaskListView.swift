@@ -205,6 +205,7 @@ struct TaskRow: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let task: GoalTask
+    @State private var showingEditor = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -239,18 +240,16 @@ struct TaskRow: View {
         .padding(.vertical, 4)
         .contextMenu {
             Button(task.isCompleted ? "标记为未完成" : "完成") { task.toggleCompleted(context: context) }
-            Button("推迟到明天") {
-                task.scheduledDate = Calendar.current.date(byAdding: .day, value: 1, to: task.scheduledDate) ?? task.scheduledDate
-                task.scheduleKind = .date
-                try? context.save()
-                WidgetRefresh.reload(context: context)
-            }
+            Button("编辑任务…", systemImage: "pencil") { showingEditor = true }
             Divider()
             Button("删除每日任务", role: .destructive) {
                 context.delete(task)
                 try? context.save()
                 WidgetRefresh.reload(context: context)
             }
+        }
+        .sheet(isPresented: $showingEditor) {
+            TaskEditView(task: task)
         }
     }
 
@@ -261,5 +260,131 @@ struct TaskRow: View {
         case .weekDay, .date: return task.scheduledDate.formatted(date: .abbreviated, time: .omitted)
         case .weekDayTime, .dateTime: return task.scheduledDate.formatted(date: .abbreviated, time: .shortened)
         }
+    }
+}
+
+private struct TaskEditView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var context
+    let task: GoalTask
+
+    @State private var title: String
+    @State private var date: Date
+    @State private var hasSpecificTime: Bool
+    @State private var time: Date
+    @State private var weight: Double
+    @State private var hasEstimate: Bool
+    @State private var estimate: Int
+    @State private var priority: GoalPriority
+    @State private var repeatRule: RepeatRule
+
+    init(task: GoalTask) {
+        self.task = task
+        _title = State(initialValue: task.title)
+        _date = State(initialValue: task.scheduledDate)
+        _hasSpecificTime = State(initialValue: task.scheduleKind == .dateTime || task.scheduleKind == .weekDayTime)
+        _time = State(initialValue: task.scheduledDate)
+        _weight = State(initialValue: task.weight)
+        _hasEstimate = State(initialValue: task.estimateMinutes > 0)
+        _estimate = State(initialValue: max(task.estimateMinutes, 30))
+        _priority = State(initialValue: task.priority)
+        _repeatRule = State(initialValue: task.repeatRule)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let goal = task.phase?.goal {
+                    LabeledContent("所属目标") {
+                        Label(goal.title, systemImage: goal.symbol)
+                            .foregroundStyle(Color(hex: goal.colorHex))
+                    }
+                }
+
+                TextField("任务名称", text: $title)
+
+                Section("安排") {
+                    DatePicker("指定日期", selection: $date, in: allowedDateRange, displayedComponents: .date)
+                    Toggle("指定具体时间", isOn: $hasSpecificTime)
+                    if hasSpecificTime {
+                        DatePicker("时间", selection: $time, displayedComponents: .hourAndMinute)
+                    }
+                    if let goal = task.phase?.goal {
+                        Text("可安排范围：\(goal.startDate.formatted(date: .abbreviated, time: .omitted))–\(goal.dueDate.formatted(date: .abbreviated, time: .omitted))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Section("任务属性") {
+                    Stepper("权重：\(weight, format: .number)", value: $weight, in: 0.5...20, step: 0.5)
+                    Toggle("设置预计时长", isOn: $hasEstimate)
+                    if hasEstimate {
+                        Stepper("预计：\(estimate) 分钟", value: $estimate, in: 5...480, step: 5)
+                    }
+                    Picker("优先级", selection: $priority) {
+                        ForEach(GoalPriority.allCases) { value in
+                            Text(value.title).tag(value)
+                        }
+                    }
+                    Picker("重复", selection: $repeatRule) {
+                        ForEach(RepeatRule.allCases) { value in
+                            Text(value.title).tag(value)
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .frame(width: 500, height: 520)
+            .navigationTitle("编辑任务")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("保存") { save() }
+                        .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    private var allowedDateRange: ClosedRange<Date> {
+        let calendar = Calendar.current
+        guard let goal = task.phase?.goal else {
+            let start = calendar.date(byAdding: .year, value: -10, to: .now) ?? .distantPast
+            let end = calendar.date(byAdding: .year, value: 10, to: .now) ?? .distantFuture
+            return start...end
+        }
+        let start = calendar.startOfDay(for: min(goal.startDate, goal.dueDate))
+        let finalDay = calendar.startOfDay(for: max(goal.startDate, goal.dueDate))
+        let end = calendar.date(byAdding: DateComponents(day: 1, second: -1), to: finalDay) ?? finalDay
+        return start...end
+    }
+
+    private func save() {
+        let calendar = Calendar.current
+        let cleanTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        var scheduledDate = calendar.startOfDay(for: date)
+        if hasSpecificTime {
+            let components = calendar.dateComponents([.hour, .minute], from: time)
+            scheduledDate = calendar.date(
+                bySettingHour: components.hour ?? 0,
+                minute: components.minute ?? 0,
+                second: 0,
+                of: scheduledDate
+            ) ?? scheduledDate
+        }
+
+        task.title = cleanTitle
+        task.scheduledDate = scheduledDate
+        task.scheduleKind = hasSpecificTime ? .dateTime : .date
+        task.weight = weight
+        task.estimateMinutes = hasEstimate ? estimate : 0
+        task.priority = priority
+        task.repeatRule = repeatRule
+        try? context.save()
+        WidgetRefresh.reload(context: context)
+        dismiss()
     }
 }
