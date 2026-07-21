@@ -330,6 +330,7 @@ extension GoalTask {
             }
         }
         try? context.save()
+        RewardEngine.synchronize(context: context, now: now)
         WidgetRefresh.reload(context: context)
     }
 }

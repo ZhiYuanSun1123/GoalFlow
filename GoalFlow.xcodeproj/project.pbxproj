@@ -20,11 +20,14 @@
 		A1000000000000000000000B /* GoalsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* GoalsView.swift */; };
 		A1000000000000000000000C /* PlanEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* PlanEditorView.swift */; };
 		A1000000000000000000000D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* Assets.xcassets */; };
+		A1000000000000000000000E /* CollectibleModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* CollectibleModels.swift */; };
+		A1000000000000000000000F /* CollectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* CollectionView.swift */; };
 		A20000000000000000000001 /* GoalFlowWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B20000000000000000000001 /* GoalFlowWidget.swift */; };
 		A20000000000000000000002 /* GoalModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* GoalModels.swift */; };
 		A20000000000000000000003 /* SharedModelContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* SharedModelContainer.swift */; };
 		A20000000000000000000004 /* ProgressEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* ProgressEngine.swift */; };
 		A20000000000000000000005 /* AppleDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* AppleDesign.swift */; };
+		A20000000000000000000006 /* CollectibleModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* CollectibleModels.swift */; };
 		A30000000000000000000001 /* GoalFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B30000000000000000000001 /* GoalFlowTests.swift */; };
 		A40000000000000000000001 /* GoalFlowWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = C20000000000000000000001 /* GoalFlowWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
@@ -75,6 +78,8 @@
 		B1000000000000000000000C /* PlanEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanEditorView.swift; sourceTree = "<group>"; };
 		B1000000000000000000000D /* GoalFlow.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GoalFlow.entitlements; sourceTree = "<group>"; };
 		B1000000000000000000000E /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		B1000000000000000000000F /* CollectibleModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectibleModels.swift; sourceTree = "<group>"; };
+		B10000000000000000000010 /* CollectionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionView.swift; sourceTree = "<group>"; };
 		B20000000000000000000001 /* GoalFlowWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalFlowWidget.swift; sourceTree = "<group>"; };
 		B20000000000000000000002 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B20000000000000000000003 /* GoalFlowWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = GoalFlowWidget.entitlements; sourceTree = "<group>"; };
@@ -138,6 +143,7 @@
 			children = (
 				B10000000000000000000002 /* GoalModels.swift */,
 				B10000000000000000000003 /* SharedModelContainer.swift */,
+				B1000000000000000000000F /* CollectibleModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -168,6 +174,7 @@
 				B1000000000000000000000A /* TaskListView.swift */,
 				B1000000000000000000000B /* GoalsView.swift */,
 				B1000000000000000000000C /* PlanEditorView.swift */,
+				B10000000000000000000010 /* CollectionView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -358,6 +365,8 @@
 				A1000000000000000000000A /* TaskListView.swift in Sources */,
 				A1000000000000000000000B /* GoalsView.swift in Sources */,
 				A1000000000000000000000C /* PlanEditorView.swift in Sources */,
+				A1000000000000000000000E /* CollectibleModels.swift in Sources */,
+				A1000000000000000000000F /* CollectionView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -370,6 +379,7 @@
 				A20000000000000000000003 /* SharedModelContainer.swift in Sources */,
 				A20000000000000000000004 /* ProgressEngine.swift in Sources */,
 				A20000000000000000000005 /* AppleDesign.swift in Sources */,
+				A20000000000000000000006 /* CollectibleModels.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

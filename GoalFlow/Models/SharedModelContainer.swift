@@ -4,7 +4,7 @@ import OSLog
 
 enum SharedModelContainer {
     static let appGroupID = "group.com.codex.GoalFlow"
-    static let schema = Schema([Goal.self, GoalPhase.self, GoalTask.self])
+    static let schema = Schema([Goal.self, GoalPhase.self, GoalTask.self, RewardPack.self, CollectedCard.self])
     private static let logger = Logger(subsystem: "com.codex.GoalFlow", category: "Persistence")
 
     static func make(inMemory: Bool = false) -> ModelContainer {

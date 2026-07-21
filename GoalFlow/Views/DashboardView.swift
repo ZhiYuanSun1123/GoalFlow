@@ -5,6 +5,7 @@ import Charts
 struct DashboardView: View {
     @Query(sort: \Goal.dueDate) private var goals: [Goal]
     @Query(sort: \GoalTask.scheduledDate) private var tasks: [GoalTask]
+    @Query(sort: \CollectedCard.acquiredAt, order: .reverse) private var collectedCards: [CollectedCard]
     private var activeGoals: [Goal] { goals.filter { !$0.isArchived } }
     private var todayTasks: [GoalTask] { tasks.filter { ProgressEngine.isScheduledForToday($0) } }
     private var weekProgress: Double { ProgressEngine.progress(for: tasks, in: ProgressEngine.weekInterval()) }
@@ -44,6 +45,7 @@ struct DashboardView: View {
                 }
 
                 weeklyPlanOverview
+                collectionOverview
             }
             .frame(maxWidth: 1160, alignment: .leading)
             .padding(.horizontal, 24)
@@ -137,6 +139,120 @@ struct DashboardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .glassCard()
+    }
+
+    private var collectionOverview: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Label("收藏进度", systemImage: "sparkles.rectangle.stack.fill")
+                    .font(.headline)
+                Spacer()
+                Text("已发现 \(ownedCatalogIDs.count) / \(CollectibleDefinition.catalog.count)")
+                    .font(.subheadline.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 16) {
+                    premiumCollectionGroup(rarity: .red)
+                    premiumCollectionGroup(rarity: .yellow)
+                }
+                VStack(spacing: 12) {
+                    premiumCollectionGroup(rarity: .red)
+                    premiumCollectionGroup(rarity: .yellow)
+                }
+            }
+
+            Divider()
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    ForEach([CollectibleRarity.white, .green, .blue, .purple]) { rarity in
+                        rarityProgressRow(rarity)
+                            .frame(minWidth: 170, maxWidth: .infinity)
+                    }
+                }
+                VStack(spacing: 12) {
+                    ForEach([CollectibleRarity.white, .green, .blue, .purple]) { rarity in
+                        rarityProgressRow(rarity)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassCard()
+    }
+
+    private var ownedCatalogIDs: Set<String> {
+        let catalogIDs = Set(CollectibleDefinition.catalog.map(\.id))
+        return Set(collectedCards.map(\.collectibleID)).intersection(catalogIDs)
+    }
+
+    private func ownedDefinitions(for rarity: CollectibleRarity) -> [CollectibleDefinition] {
+        CollectibleDefinition.catalog.filter { $0.rarity == rarity && ownedCatalogIDs.contains($0.id) }
+    }
+
+    private func premiumCollectionGroup(rarity: CollectibleRarity) -> some View {
+        let definitions = ownedDefinitions(for: rarity)
+        let tint = Color(hex: rarity.colorHex)
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Circle().fill(tint).frame(width: 9, height: 9)
+                Text("已获得的\(rarity.title)")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(definitions.count) 件")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+
+            if definitions.isEmpty {
+                Text("尚未获得")
+                    .font(.subheadline)
+                    .foregroundStyle(.tertiary)
+                    .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
+            } else {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], alignment: .leading, spacing: 8) {
+                    ForEach(definitions) { definition in
+                        Label(definition.name, systemImage: definition.symbol)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(tint)
+                            .lineLimit(1)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 7)
+                            .background(tint.opacity(0.09), in: Capsule())
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .background(tint.opacity(0.045), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private func rarityProgressRow(_ rarity: CollectibleRarity) -> some View {
+        let total = CollectibleDefinition.catalog.lazy.filter { $0.rarity == rarity }.count
+        let collected = ownedDefinitions(for: rarity).count
+        let progress = total == 0 ? 0 : Double(collected) / Double(total)
+        let tint = Color(hex: rarity.colorHex)
+        return VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Text(rarity.title)
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                Text("\(collected) / \(total)")
+                    .font(.caption.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            ProgressView(value: progress)
+                .tint(tint)
+                .transaction { $0.animation = nil }
+            Text(progress, format: .percent.precision(.fractionLength(0)))
+                .font(.caption2.monospacedDigit())
+                .foregroundStyle(.secondary)
+        }
+        .padding(11)
+        .background(tint.opacity(0.04), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var currentWeekGoals: [Goal] {

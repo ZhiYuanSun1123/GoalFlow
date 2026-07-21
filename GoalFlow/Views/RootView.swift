@@ -2,36 +2,29 @@ import SwiftUI
 import SwiftData
 
 enum SidebarSelection: Hashable {
-    case dashboard, today, upcoming, week, overdue, goals, archived, completed
+    case dashboard, today, upcoming, week, overdue, goals, archived, completed, collection
 }
 
 struct RootView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selection: SidebarSelection? = .dashboard
     @State private var showingGoalCreation = false
     @State private var taskCreationMode: TaskListMode?
+    @State private var packToOpen: RewardPack?
 
     var body: some View {
-        Group {
-            switch selection ?? .dashboard {
-            case .goals, .archived, .completed:
-                GoalsView(
-                    collection: planCollection,
-                    sidebarSelection: $selection
-                )
-            default:
-                NavigationSplitView {
-                    AppSidebar(selection: $selection)
-                } detail: {
-                    ZStack {
-                        standardDetail
-                            .id(selection ?? .dashboard)
-                            .transition(detailTransition)
-                    }
-                    .clipped()
-                    .animation(pageAnimation, value: selection)
-                }
+        NavigationSplitView {
+            AppSidebar(selection: $selection)
+        } detail: {
+            ZStack {
+                rootDetail
+                    .id(detailIdentity)
+                    .transition(detailTransition)
             }
+            .clipped()
+            .animation(pageAnimation, value: detailIdentity)
         }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
@@ -50,7 +43,11 @@ struct RootView: View {
         }
         .sheet(isPresented: $showingGoalCreation) { GoalCreationHubView() }
         .sheet(item: $taskCreationMode) { mode in ScopedTaskCreationView(mode: mode) }
+        .sheet(item: $packToOpen) { pack in PackOpeningView(pack: pack) }
         .onReceive(NotificationCenter.default.publisher(for: .showGoalCreation)) { _ in showingGoalCreation = true }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { RewardEngine.synchronize(context: context) }
+        }
     }
 
     private func taskMode(for selection: SidebarSelection?) -> TaskListMode? {
@@ -82,21 +79,32 @@ struct RootView: View {
         )
     }
 
+    private var detailIdentity: String {
+        switch selection ?? .dashboard {
+        case .goals, .archived, .completed: "plan"
+        default: String(describing: selection ?? .dashboard)
+        }
+    }
+
     @ViewBuilder
-    private var standardDetail: some View {
+    private var rootDetail: some View {
         switch selection ?? .dashboard {
         case .dashboard: DashboardView()
         case .today: TaskListView(mode: .today)
         case .upcoming: TaskListView(mode: .upcoming)
         case .week: TaskListView(mode: .week)
         case .overdue: TaskListView(mode: .overdue)
-        case .goals, .archived, .completed: EmptyView()
+        case .collection: CollectionView(packToOpen: $packToOpen)
+        case .goals, .archived, .completed: GoalsView(collection: planCollection)
         }
     }
 }
 
 struct AppSidebar: View {
     @Binding var selection: SidebarSelection?
+    @Query private var rewardPacks: [RewardPack]
+
+    private var unopenedPackCount: Int { rewardPacks.filter { $0.openedAt == nil }.count }
 
     var body: some View {
         List(selection: $selection) {
@@ -112,8 +120,23 @@ struct AppSidebar: View {
                 Label("已归档", systemImage: "archivebox.fill").tag(SidebarSelection.archived)
                 Label("已完成", systemImage: "checkmark.circle.fill").tag(SidebarSelection.completed)
             }
+            Section("收藏") {
+                HStack {
+                    Label("收藏图鉴", systemImage: "sparkles.rectangle.stack.fill")
+                    Spacer()
+                    if unopenedPackCount > 0 {
+                        Text("\(unopenedPackCount)")
+                            .font(.caption.bold().monospacedDigit())
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.purple.opacity(0.18), in: Capsule())
+                            .foregroundStyle(.purple)
+                    }
+                }
+                .tag(SidebarSelection.collection)
+            }
         }
         .navigationTitle("GoalFlow")
-        .navigationSplitViewColumnWidth(min: 190, ideal: 220)
+        .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 260)
     }
 }

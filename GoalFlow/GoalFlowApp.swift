@@ -11,6 +11,7 @@ struct GoalFlowApp: App {
                 .frame(minWidth: 940, minHeight: 620)
                 .task {
                     SeedData.insertIfNeeded(context: container.mainContext)
+                    RewardEngine.synchronize(context: container.mainContext)
                     WidgetRefresh.reload(context: container.mainContext)
                 }
         }

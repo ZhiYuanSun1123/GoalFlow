@@ -9,15 +9,12 @@ struct GoalsView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Goal.dueDate) private var goals: [Goal]
-    @State private var selectedGoal: Goal?
+    @State private var selectedGoalIDs: [GoalCollection: UUID] = [:]
     @State private var pendingDeleteGoal: Goal?
-    @State private var listOpacity = 1.0
-    @Binding var sidebarSelection: SidebarSelection?
     let collection: GoalCollection
 
-    init(collection: GoalCollection = .active, sidebarSelection: Binding<SidebarSelection?>) {
+    init(collection: GoalCollection = .active) {
         self.collection = collection
-        _sidebarSelection = sidebarSelection
     }
 
     private var displayedGoals: [Goal] {
@@ -27,7 +24,6 @@ struct GoalsView: View {
         case .completed: goals.filter { $0.tasks.contains(where: \.isCompleted) }
         }
     }
-    private var displayedGoalIDs: [UUID] { displayedGoals.map(\.id) }
     private var pageTitle: String {
         switch collection {
         case .active: "全部目标"
@@ -35,42 +31,52 @@ struct GoalsView: View {
         case .completed: "已完成"
         }
     }
-    private var effectiveGoal: Goal? {
-        if let selectedGoal, displayedGoals.contains(where: { $0.id == selectedGoal.id }) { return selectedGoal }
-        return displayedGoals.first
-    }
-
     var body: some View {
-        NavigationSplitView {
-            AppSidebar(selection: $sidebarSelection)
-        } content: {
-            goalList
-            .opacity(listOpacity)
-            .navigationTitle(pageTitle)
-            .navigationSplitViewColumnWidth(min: 260, ideal: 300, max: 330)
-        } detail: {
-            goalDetail
-                .id(effectiveGoal?.id)
-                .frame(minWidth: 440, maxWidth: .infinity, maxHeight: .infinity)
+        let visibleGoals = displayedGoals
+        let visibleGoalIDs = visibleGoals.map(\.id)
+        let effectiveGoal = selectedGoalIDs[collection].flatMap { id in visibleGoals.first { $0.id == id } } ?? visibleGoals.first
+
+        GeometryReader { proxy in
+            let listWidth = min(max(proxy.size.width * 0.30, 250), 330)
+
+            HStack(spacing: 0) {
+                ZStack {
+                    goalList(visibleGoals)
+                        .id(collection)
+                        .transition(planTransition)
+                }
+                .frame(width: listWidth)
+                .frame(maxHeight: .infinity)
+                .clipped()
+                .animation(planAnimation, value: collection)
+
+                Divider()
+
+                ZStack {
+                    goalDetail(effectiveGoal)
+                        .id(collection)
+                        .transition(planTransition)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
+                .animation(planAnimation, value: collection)
+            }
         }
-        .navigationSplitViewStyle(.balanced)
-        .task(id: displayedGoalIDs) { ensureSelection() }
-        .onChange(of: collection) { _, _ in
-            guard !reduceMotion else { return }
-            listOpacity = 0.78
-            withAnimation(.easeOut(duration: 0.16)) { listOpacity = 1 }
-        }
+        .navigationTitle(pageTitle)
+        .onAppear { ensureSelection(in: visibleGoals) }
+        .onChange(of: collection) { _, _ in ensureSelection(in: displayedGoals) }
+        .onChange(of: visibleGoalIDs) { _, _ in ensureSelection(in: displayedGoals) }
         .confirmationDialog("删除目标？", isPresented: deleteConfirmationPresented, presenting: pendingDeleteGoal) { goal in
             Button("删除“\(goal.title)”", role: .destructive) { delete(goal) }
             Button("取消", role: .cancel) { pendingDeleteGoal = nil }
         } message: { goal in
-            Text("目标、阶段及其任务将被永久删除，此操作无法撤销。")
+            Text("目标、阶段、任务，以及由“\(goal.title)”获得的未开启卡包、奖励记录和已收集藏品都将被永久删除。此操作无法撤销。")
         }
     }
 
     @ViewBuilder
-    private var goalList: some View {
-        if displayedGoals.isEmpty {
+    private func goalList(_ visibleGoals: [Goal]) -> some View {
+        if visibleGoals.isEmpty {
             ContentUnavailableView(
                 emptyListTitle,
                 systemImage: emptyListSymbol,
@@ -78,32 +84,11 @@ struct GoalsView: View {
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            List(displayedGoals, selection: $selectedGoal) { goal in
-                HStack(spacing: 10) {
-                    Image(systemName: goal.symbol)
-                        .foregroundStyle(Color(hex: goal.colorHex))
-                        .frame(width: 24)
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text(goal.title).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(collection == .completed ? "\(goal.tasks.filter(\.isCompleted).count) 项" : goal.progress.formatted(.percent.precision(.fractionLength(0))))
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                        if collection == .completed {
-                            Text("已完成任务")
-                                .font(.caption2)
-                                .foregroundStyle(.tertiary)
-                        } else {
-                            ProgressView(value: goal.progress).tint(.progressStage(goal.progress))
-                                .transaction { $0.animation = nil }
-                        }
-                    }
-                }
+            List(visibleGoals, selection: selectedGoalBinding) { goal in
+                GoalListRow(goal: goal, collection: collection)
                 .contentShape(Rectangle())
-                .tag(goal)
-                .onTapGesture { selectedGoal = goal }
+                .tag(goal.id)
+                .onTapGesture { selectedGoalIDs[collection] = goal.id }
                 .contextMenu {
                     if collection != .completed {
                         Button(goal.isArchived ? "取消归档" : "归档") {
@@ -120,8 +105,8 @@ struct GoalsView: View {
     }
 
     @ViewBuilder
-    private var goalDetail: some View {
-        if let goal = effectiveGoal {
+    private func goalDetail(_ goal: Goal?) -> some View {
+        if let goal {
             if collection == .completed {
                 CompletedGoalTasksView(goal: goal)
             } else {
@@ -171,13 +156,32 @@ struct GoalsView: View {
         }
     }
 
-    private func ensureSelection() {
-        guard let firstGoal = displayedGoals.first else {
-            selectedGoal = nil
+    private func ensureSelection(in visibleGoals: [Goal]) {
+        guard let firstGoal = visibleGoals.first else {
+            selectedGoalIDs[collection] = nil
             return
         }
-        if let selectedGoal, displayedGoals.contains(where: { $0.id == selectedGoal.id }) { return }
-        selectedGoal = firstGoal
+        if let selectedGoalID = selectedGoalIDs[collection], visibleGoals.contains(where: { $0.id == selectedGoalID }) { return }
+        selectedGoalIDs[collection] = firstGoal.id
+    }
+
+    private var selectedGoalBinding: Binding<UUID?> {
+        Binding(
+            get: { selectedGoalIDs[collection] },
+            set: { selectedGoalIDs[collection] = $0 }
+        )
+    }
+
+    private var planAnimation: Animation? {
+        reduceMotion ? .easeInOut(duration: 0.12) : .smooth(duration: 0.22)
+    }
+
+    private var planTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(
+            insertion: .opacity.combined(with: .offset(x: 8)),
+            removal: .opacity.combined(with: .offset(x: -5))
+        )
     }
 
     private var deleteConfirmationPresented: Binding<Bool> {
@@ -188,11 +192,46 @@ struct GoalsView: View {
     }
 
     private func delete(_ goal: Goal) {
-        if selectedGoal?.id == goal.id { selectedGoal = nil }
+        if selectedGoalIDs[collection] == goal.id { selectedGoalIDs[collection] = nil }
+        RewardEngine.deleteRewards(for: goal, context: context)
         context.delete(goal)
         try? context.save()
         WidgetRefresh.reload(context: context)
         pendingDeleteGoal = nil
+    }
+}
+
+private struct GoalListRow: View {
+    let goal: Goal
+    let collection: GoalCollection
+
+    var body: some View {
+        let progress = goal.progress
+        let completedCount = collection == .completed ? goal.tasks.lazy.filter(\.isCompleted).count : 0
+
+        HStack(spacing: 10) {
+            Image(systemName: goal.symbol)
+                .foregroundStyle(Color(hex: goal.colorHex))
+                .frame(width: 24)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(goal.title).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Text(collection == .completed ? "\(completedCount) 项" : progress.formatted(.percent.precision(.fractionLength(0))))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
+                if collection == .completed {
+                    Text("已完成任务")
+                        .font(.caption2)
+                        .foregroundStyle(.tertiary)
+                } else {
+                    ProgressView(value: progress)
+                        .tint(.progressStage(progress))
+                        .transaction { $0.animation = nil }
+                }
+            }
+        }
     }
 }
 
@@ -371,6 +410,7 @@ struct GoalDetailView: View {
     @State private var showingDeleteWeekConfirmation = false
     @State private var showingAllWeekTasks = false
     @State private var phaseForTaskSheet: GoalPhase?
+    @State private var loadedGoalID: UUID?
 
     var body: some View {
         ScrollView {
@@ -382,7 +422,7 @@ struct GoalDetailView: View {
                         if !goal.details.isEmpty { Text(goal.details).foregroundStyle(.secondary) }
                         Text("截止 \(goal.dueDate.formatted(date: .abbreviated, time: .omitted)) · \(goal.tasks.filter(\.isCompleted).count)/\(goal.tasks.count) 项完成")
                             .foregroundStyle(.secondary)
-                        Text("\(goal.startDate.formatted(date: .abbreviated, time: .omitted)) 开始 · \(projectWeekIntervals.count) 个项目周 · \(allWeekMonthGroups.count) 个月")
+                        Text("\(goal.startDate.formatted(date: .abbreviated, time: .omitted)) 开始 · \(projectWeekIntervals.count) 个项目周")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                     }
@@ -390,26 +430,35 @@ struct GoalDetailView: View {
                 }
                 .glassCard()
 
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .top, spacing: 16) {
-                        phaseProgressCard(fixedHeight: 250)
-                            .frame(minWidth: 360, maxWidth: .infinity)
-                        taskStatusCard(fixedHeight: 250)
-                            .frame(minWidth: 360, maxWidth: .infinity)
+                if loadedGoalID == goal.id {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 16) {
+                            phaseProgressCard(fixedHeight: 250)
+                                .frame(minWidth: 360, maxWidth: .infinity)
+                            taskStatusCard(fixedHeight: 250)
+                                .frame(minWidth: 360, maxWidth: .infinity)
+                        }
+                        VStack(spacing: 16) {
+                            phaseProgressCard(fixedHeight: nil)
+                            taskStatusCard(fixedHeight: nil)
+                        }
                     }
-                    VStack(spacing: 16) {
-                        phaseProgressCard(fixedHeight: nil)
-                        taskStatusCard(fixedHeight: nil)
+
+                    weekOverviewCard
+                    weekPlanCard
+
+                    if let phase = currentPhase {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack { Text(phase.title).font(.title3.bold()); Spacer(); if let due = phase.dueDate { Text(due, format: .dateTime.month().day()).foregroundStyle(.secondary) } }
+                            ForEach(phase.tasks.sorted(by: { $0.orderIndex < $1.orderIndex })) { task in TaskRow(task: task) }
+                        }
+                        .glassCard()
                     }
-                }
-
-                weekOverviewCard
-                weekPlanCard
-
-                if let phase = currentPhase {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack { Text(phase.title).font(.title3.bold()); Spacer(); if let due = phase.dueDate { Text(due, format: .dateTime.month().day()).foregroundStyle(.secondary) } }
-                        ForEach(phase.tasks.sorted(by: { $0.orderIndex < $1.orderIndex })) { task in TaskRow(task: task) }
+                } else {
+                    HStack(spacing: 12) {
+                        ProgressView().controlSize(.small)
+                        Text("正在整理目标详情…").foregroundStyle(.secondary)
+                        Spacer()
                     }
                     .glassCard()
                 }
@@ -438,6 +487,7 @@ struct GoalDetailView: View {
                 }
                 Divider()
                 Button("删除目标", role: .destructive) {
+                    RewardEngine.deleteRewards(for: goal, context: context)
                     context.delete(goal)
                     try? context.save()
                     WidgetRefresh.reload(context: context)
@@ -467,7 +517,13 @@ struct GoalDetailView: View {
         } message: {
             Text(deleteWeekMessage)
         }
-        .onAppear { normalizeSelectedWeek() }
+        .task(id: goal.id) {
+            loadedGoalID = nil
+            normalizeSelectedWeek()
+            await Task.yield()
+            guard !Task.isCancelled else { return }
+            loadedGoalID = goal.id
+        }
     }
 
     private var weekOverviewCard: some View {
@@ -610,10 +666,6 @@ struct GoalDetailView: View {
 
     private var projectWeekIntervals: [DateInterval] {
         ProgressEngine.projectWeekIntervals(start: goal.startDate, end: goal.dueDate)
-    }
-
-    private var allWeekMonthGroups: [(month: Date, weekIndices: [Int])] {
-        groupedWeeks(projectWeekIntervals.indices.map { $0 })
     }
 
     private var configuredWeekMonthGroups: [(month: Date, weekIndices: [Int])] {

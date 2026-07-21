@@ -1,6 +1,6 @@
 # GoalFlow
 
-GoalFlow 是一款通过AI生成的使用 SwiftUI、SwiftData、Swift Charts、WidgetKit 和 App Intents 构建的 macOS 目标计划应用。
+GoalFlow 是一款使用 SwiftUI、SwiftData、Swift Charts、WidgetKit 和 App Intents 构建的 macOS 目标计划应用。
 
 ## 运行
 
