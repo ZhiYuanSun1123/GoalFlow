@@ -392,13 +392,13 @@ enum RewardEngine {
             }
 
             let weekIntervals = ProgressEngine.projectWeekIntervals(start: goal.startDate, end: goal.dueDate, calendar: calendar)
-            for (index, interval) in weekIntervals.enumerated() where now >= interval.end {
+            for (index, interval) in weekIntervals.enumerated() {
                 let weekTasks = goal.tasks.filter { ProgressEngine.contains($0.scheduledDate, in: interval) }
                 guard !weekTasks.isEmpty, weekTasks.allSatisfy(\.isCompleted) else { continue }
                 issue(
                     key: "week:\(goal.id.uuidString):\(index + 1)",
                     kind: .weekly,
-                    title: "项目第 \(index + 1) 周结束",
+                    title: "完成项目第 \(index + 1) 周全部任务",
                     goal: goal,
                     progress: milestoneProgress(index: index, count: weekIntervals.count)
                 )

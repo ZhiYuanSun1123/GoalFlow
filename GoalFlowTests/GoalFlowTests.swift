@@ -195,6 +195,33 @@ struct GoalFlowTests {
         #expect(milestonePacks.isEmpty)
     }
 
+    @Test("项目周任务全部完成后立即发放周卡包")
+    func completedProjectWeekIssuesPackBeforeWeekEnds() throws {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let start = try #require(calendar.date(from: DateComponents(year: 2026, month: 7, day: 20)))
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 7, day: 24, hour: 12)))
+        let due = try #require(calendar.date(from: DateComponents(year: 2026, month: 8, day: 31)))
+        let first = GoalTask(title: "周一任务", scheduledDate: start)
+        let friday = try #require(calendar.date(byAdding: .day, value: 4, to: start))
+        let second = GoalTask(title: "周五任务", scheduledDate: friday)
+        first.isCompleted = true
+        second.isCompleted = true
+        let phase = GoalPhase(title: "阶段", dueDate: due, tasks: [first, second])
+        let goal = Goal(title: "立即周奖励", startDate: start, dueDate: due, phases: [phase])
+        let container = SharedModelContainer.make(inMemory: true)
+        let context = ModelContext(container)
+        context.insert(goal)
+
+        RewardEngine.synchronize(context: context, now: now, calendar: calendar)
+        RewardEngine.synchronize(context: context, now: now, calendar: calendar)
+        let weeklyPacks = try context.fetch(FetchDescriptor<RewardPack>()).filter { $0.kind == .weekly }
+
+        #expect(now < ProgressEngine.projectWeekIntervals(start: start, end: due, calendar: calendar)[0].end)
+        #expect(weeklyPacks.count == 1)
+        #expect(weeklyPacks.first?.sourceTitle == "完成项目第 1 周全部任务")
+    }
+
     @Test("开启卡包会保存抽取结果和藏品")
     func openingPackPersistsCollectibles() throws {
         let container = SharedModelContainer.make(inMemory: true)
@@ -233,7 +260,7 @@ struct GoalFlowTests {
         RewardEngine.synchronize(context: context, now: now, calendar: calendar)
         let secondCount = try context.fetch(FetchDescriptor<RewardPack>()).count
 
-        #expect(firstCount == 3) // 每日任务包 + 阶段卡包 + 自动收入图鉴的目标遗珍
+        #expect(firstCount == 4) // 每日任务包 + 周卡包 + 阶段卡包 + 自动收入图鉴的目标遗珍
         #expect(secondCount == firstCount)
     }
 
