@@ -41,12 +41,16 @@ struct RootView: View {
                 }
             }
         }
+        .folderSyncToolbar()
         .sheet(isPresented: $showingGoalCreation) { GoalCreationHubView() }
         .sheet(item: $taskCreationMode) { mode in ScopedTaskCreationView(mode: mode) }
         .sheet(item: $packToOpen) { pack in PackOpeningView(pack: pack) }
         .onReceive(NotificationCenter.default.publisher(for: .showGoalCreation)) { _ in showingGoalCreation = true }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { RewardEngine.synchronize(context: context) }
+            if phase == .active {
+                RewardEngine.synchronize(context: context)
+                GoalFlowFolderSync.shared.synchronizeNow()
+            }
         }
     }
 

@@ -333,6 +333,7 @@ enum RewardEngine {
         for pack in orphanedPacks { context.delete(pack) }
         let packs = allPacks.filter { !orphanedPackKeys.contains($0.sourceKey) }
         var packsByKey = Dictionary(uniqueKeysWithValues: packs.map { ($0.sourceKey, $0) })
+        var eligibleRewardKeys = Set<String>()
         let existingCards = allCards.filter { !orphanedPackKeys.contains($0.packSourceKey) && !isOrphanedSourceKey($0.packSourceKey, validGoalIDs: validGoalIDs) }
         for card in existingCards {
             if let pack = packsByKey[card.packSourceKey] {
@@ -357,6 +358,7 @@ enum RewardEngine {
             progress: Double,
             forcedRarity: CollectibleRarity? = nil
         ) -> RewardPack? {
+            eligibleRewardKeys.insert(key)
             if let existing = packsByKey[key] {
                 existing.goalIDString = goal.id.uuidString
                 return nil
@@ -442,6 +444,20 @@ enum RewardEngine {
                ) {
                 _ = open(finalGift, context: context, now: now)
             }
+        }
+
+        // Rewards follow the current completion state. Withdrawing a completion
+        // revokes every pack that no longer qualifies, including any collectible
+        // obtained by opening that pack.
+        let revokedPacks = packsByKey.values.filter {
+            !eligibleRewardKeys.contains($0.sourceKey)
+        }
+        let revokedKeys = Set(revokedPacks.map(\.sourceKey))
+        for card in allCards where revokedKeys.contains(card.packSourceKey) {
+            context.delete(card)
+        }
+        for pack in revokedPacks {
+            context.delete(pack)
         }
         try? context.save()
     }

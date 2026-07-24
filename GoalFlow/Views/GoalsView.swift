@@ -197,6 +197,7 @@ struct GoalsView: View {
         context.delete(goal)
         try? context.save()
         WidgetRefresh.reload(context: context)
+        GoalFlowFolderSync.shared.localDataDidChange(context: context)
         pendingDeleteGoal = nil
     }
 }
@@ -491,6 +492,7 @@ struct GoalDetailView: View {
                     context.delete(goal)
                     try? context.save()
                     WidgetRefresh.reload(context: context)
+                    GoalFlowFolderSync.shared.localDataDidChange(context: context)
                 }
             } label: { Image(systemName: "ellipsis.circle") }
         }
